@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="看板">
+<title>時鐘天氣月曆看板</title>
+<style>
+:root{color-scheme:dark;--bg:#0f1c24;--ink:#eef3ee;--dim:#8ea3ad;--sun:#f2c66d;--line:#294050}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:-apple-system,"PingFang TC",sans-serif;font-variant-numeric:tabular-nums}
+#app{display:grid;height:100%;padding:3vmin;grid-gap:3vmin;grid-template-columns:3fr 2fr;grid-template-rows:auto 1fr;grid-template-areas:"clock cal" "wx cal"}
+#clock{grid-area:clock}
+#time{font-size:19vw;font-weight:200;line-height:1}
+#date{font-size:3.2vw;color:var(--sun)}
+#wx{grid-area:wx;align-self:end}
+#now{font-size:5vw;font-weight:300}
+#status{font-size:1.6vw;color:var(--dim);margin:1vmin 0}
+#days{display:flex;border-top:1px solid var(--line);padding-top:2vmin}
+#days div{flex:1;font-size:1.8vw;line-height:1.7}
+#days small{display:block;font-size:1.5vw;color:var(--dim)}
+#cal{grid-area:cal;align-self:center}
+#month{font-size:3vw;margin-bottom:2vmin}
+table{width:100%;border-collapse:collapse;text-align:center;font-size:2.2vw}
+th{color:var(--dim);font-weight:400}
+th,td{height:5vw}
+.today span{display:inline-block;width:4vw;height:4vw;line-height:4vw;border-radius:50%;background:var(--sun);color:var(--bg);font-weight:600}
+#shade{position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0;pointer-events:none}
+@media (orientation:portrait){
+#app{grid-template-columns:1fr;grid-template-rows:auto auto 1fr;grid-template-areas:"clock" "wx" "cal"}
+#clock{text-align:center}#time{font-size:30vw}#date{font-size:5vw}
+#now{font-size:8vw}#status{font-size:2.6vw}#days div{font-size:3vw}#days small{font-size:2.4vw}
+#month{font-size:5vw}table{font-size:3.6vw}th,td{height:8vw}
+.today span{width:6.5vw;height:6.5vw;line-height:6.5vw}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<section id="clock"><div id="time">--:--</div><div id="date"></div></section>
+<section id="wx"><div id="now">桃園 天氣讀取中</div><div id="status"></div><div id="days"></div></section>
+<section id="cal"><div id="month"></div><table id="grid"></table></section>
+</div>
+<div id="shade"></div>
+<script>
+// 改地點只要改這三行
+var PLACE = "桃園";
+var LAT = 24.99;
+var LON = 121.30;
+
+var W = ["日","一","二","三","四","五","六"];
+var shownDay = "";
+var lastOk = "";
+function $(id){ return document.getElementById(id); }
+function two(n){ return (n < 10 ? "0" : "") + n; }
+
+function sky(c){
+  if (c === 0) return "晴";
+  if (c <= 2) return "多雲時晴";
+  if (c === 3) return "陰";
+  if (c <= 48) return "有霧";
+  if (c <= 57) return "毛毛雨";
+  if (c <= 67) return "雨";
+  if (c <= 77) return "雪";
+  if (c <= 82) return "陣雨";
+  if (c <= 86) return "陣雪";
+  return "雷雨";
+}
+
+function calendar(d){
+  var y = d.getFullYear(), m = d.getMonth();
+  var first = new Date(y, m, 1).getDay();
+  var last = new Date(y, m + 1, 0).getDate();
+  var html = "<tr>", i;
+  for (i = 0; i < 7; i++) html += "<th>" + W[i] + "</th>";
+  html += "</tr><tr>";
+  for (i = 0; i < first; i++) html += "<td></td>";
+  for (i = 1; i <= last; i++) {
+    html += i === d.getDate() ? '<td class="today"><span>' + i + "</span></td>" : "<td>" + i + "</td>";
+    if ((first + i) % 7 === 0) html += "</tr><tr>";
+  }
+  $("grid").innerHTML = html + "</tr>";
+  $("month").textContent = y + " 年 " + (m + 1) + " 月";
+}
+
+function tick(){
+  var d = new Date();
+  $("time").textContent = two(d.getHours()) + ":" + two(d.getMinutes());
+  // 晚上 11 點到早上 6 點調暗
+  $("shade").style.opacity = (d.getHours() >= 23 || d.getHours() < 6) ? 0.6 : 0;
+  if (d.toDateString() !== shownDay) {
+    shownDay = d.toDateString();
+    $("date").textContent = (d.getMonth() + 1) + " 月 " + d.getDate() + " 日 星期" + W[d.getDay()];
+    calendar(d);
+  }
+}
+
+function fail(){
+  $("status").textContent = lastOk ? "更新失敗，顯示的是 " + lastOk + " 的資料" : "讀不到天氣，請檢查 Wi-Fi";
+}
+
+function weather(){
+  var x = new XMLHttpRequest();
+  x.open("GET", "https://api.open-meteo.com/v1/forecast?latitude=" + LAT + "&longitude=" + LON +
+    "&current_weather=true&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=4");
+  x.timeout = 20000;
+  x.onload = function(){
+    try {
+      var r = JSON.parse(x.responseText), c = r.current_weather, f = r.daily, html = "", i, p, n;
+      $("now").textContent = PLACE + " " + Math.round(c.temperature) + "° " + sky(c.weathercode);
+      for (i = 0; i < f.time.length; i++) {
+        p = f.time[i].split("-");
+        n = new Date(p[0], p[1] - 1, p[2]);
+        html += "<div><small>星期" + W[n.getDay()] + "</small>" + sky(f.weathercode[i]) + "<br>" +
+          Math.round(f.temperature_2m_min[i]) + "–" + Math.round(f.temperature_2m_max[i]) + "°<small>降雨 " +
+          f.precipitation_probability_max[i] + "%</small></div>";
+      }
+      $("days").innerHTML = html;
+      var d = new Date();
+      lastOk = two(d.getHours()) + ":" + two(d.getMinutes());
+      $("status").textContent = lastOk + " 更新，資料來源 Open-Meteo";
+    } catch (e) { fail(); }
+  };
+  x.onerror = fail;
+  x.ontimeout = fail;
+  x.send();
+}
+
+tick();
+weather();
+setInterval(tick, 1000);
+setInterval(weather, 15 * 60 * 1000);
+</script>
+</body>
+</html>
