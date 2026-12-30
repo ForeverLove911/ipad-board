@@ -120,7 +120,7 @@ function tick(){
   var d = new Date();
   $("time").textContent = two(d.getHours()) + ":" + two(d.getMinutes());
   // 晚上 11 點到早上 6 點調暗
-  $("shade").style.opacity = (d.getHours() >= 23 || d.getHours() < 6) ? 0.6 : 0;
+  $("shade").style.opacity = (d.getHours() >= 23 || d.getHours() < 6) ? 0.1 : 0;
   if (d.toDateString() !== shownDay) {
     shownDay = d.toDateString();
     $("date").textContent = (d.getMonth() + 1) + " 月 " + d.getDate() + " 日 星期" + W[d.getDay()];
